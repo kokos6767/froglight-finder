@@ -9,7 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -44,14 +45,16 @@ public class FroglightFinder implements ClientModInitializer {
     public void onInitializeClient() {
         load();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-        ClientSendMessageEvents.ALLOW_CHAT.register(msg -> {
-            if (!msg.startsWith(".frog")) return true;
-            Minecraft mc = Minecraft.getInstance();
-            if (msg.equals(".frog start")) start(mc);
-            else if (msg.equals(".frog stop")) stop(mc, "zatrzymano");
-            else say(mc, "Komendy: .frog start, .frog stop");
-            return false; // never sent to the server
-        });
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> dispatcher.register(
+                ClientCommandManager.literal("frog")
+                        .then(ClientCommandManager.literal("start").executes(ctx -> {
+                            start(Minecraft.getInstance());
+                            return 1;
+                        }))
+                        .then(ClientCommandManager.literal("stop").executes(ctx -> {
+                            stop(Minecraft.getInstance(), "zatrzymano");
+                            return 1;
+                        }))));
     }
 
     private void tick(Minecraft mc) {
@@ -59,6 +62,7 @@ public class FroglightFinder implements ClientModInitializer {
         if (mc.level != lastLevel) {
             if (walking) stop(mc, "zmienił się świat");
             lastLevel = mc.level;
+            say(mc, "Mod działa. Na dachu Netheru wpisz /frog start");
         }
         if (walking) walk(mc);
         if (mc.level.dimension() != Level.NETHER || ++ticks % 40 != 0) return; // every 2 s
@@ -100,7 +104,7 @@ public class FroglightFinder implements ClientModInitializer {
         lastZ = targetZ = mc.player.getZ();
         nextLeg();
         mc.options.pauseOnLostFocus = false; // keep walking when you switch windows
-        say(mc, "Start. Zatrzymanie: .frog stop");
+        say(mc, "Start. Zatrzymanie: /frog stop");
     }
 
     private void stop(Minecraft mc, String why) {
